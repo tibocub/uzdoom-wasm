@@ -1469,8 +1469,6 @@ if( EMSCRIPTEN )
 		${CMAKE_SOURCE_DIR}/web/uzdoom-melt.js $<TARGET_FILE_DIR:zdoom>/uzdoom-melt.js
 		COMMAND ${CMAKE_COMMAND} -E copy_if_different
 		${CMAKE_SOURCE_DIR}/web/uzdoom-touch.js $<TARGET_FILE_DIR:zdoom>/uzdoom-touch.js
-		COMMAND ${CMAKE_COMMAND} -E copy_if_different
-		${CMAKE_SOURCE_DIR}/web/uzdoom-net.js $<TARGET_FILE_DIR:zdoom>/uzdoom-net.js
 	)
 endif()
 

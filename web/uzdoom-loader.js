@@ -317,7 +317,8 @@
     setStatus('Ready to launch with Freedoom.');
   });
 
-  // Multiplayer (uzdoom-net.js) launches with the host's files in the host's order, and its own arguments.
+  // For a page that adds multiplayer: it launches with its own files and arguments (-webnet), and before that sets
+  // Module.netSend(player, bytes) and Module.netStarted(); packets go in through uzdoom_net_packet.
   let netArgs = [];
   window.UZDoomLauncher = {
     chosen: () => ({ iwad: state.iwad, mods: state.mods }),

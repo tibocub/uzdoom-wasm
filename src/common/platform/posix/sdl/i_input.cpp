@@ -55,6 +55,12 @@ static void I_CheckNativeMouse ();
 bool GUICapture;
 static bool NativeMouse = true;
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+// For the web loader: false while a menu or the console has the mouse.
+extern "C" EMSCRIPTEN_KEEPALIVE int uzdoom_wants_mouse() { return !NativeMouse; }
+#endif
+
 CVAR (Bool,  use_mouse,				true, CVAR_ARCHIVE|CVAR_GLOBALCONFIG)
 
 

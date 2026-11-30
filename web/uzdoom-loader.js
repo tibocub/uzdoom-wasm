@@ -904,6 +904,9 @@
   $('fsBtn').addEventListener('click', toggleFullscreen);
   document.addEventListener('fullscreenchange', () => {
     $('fsBtn').textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
+    // full screen, Escape is the game's (its menu) where the browser allows it
+    if (document.fullscreenElement) navigator.keyboard?.lock?.(['Escape']).catch(() => {});
+    else navigator.keyboard?.unlock?.();
   });
 
   // ---- Reset saved data --------------------------------------------------
@@ -971,10 +974,26 @@
   // the CSS-computed clientWidth was smaller, pushing the HUD off-screen
   // until a menu-triggered resize resynced.
 
-  $('canvas').addEventListener('click', () => {
-    if (!state.launched || state.exited) return;
-    if (document.pointerLockElement === $('canvas')) return;
-    if ($('canvas').requestPointerLock) $('canvas').requestPointerLock();
+  // The mouse is captured exactly while the game plays: a menu or the console releases it, closing them takes it
+  // back, and losing it (the browser's own Escape, another window) opens the menu, which pauses.
+  const wantsMouse = () => !!state.launched && !state.exited && !!window.Module?._uzdoom_wants_mouse?.();
+  function lockPointer() {
+    if (document.pointerLockElement === $('canvas') || !$('canvas').requestPointerLock) return;
+    const p = $('canvas').requestPointerLock();
+    if (p && p.catch) p.catch(() => {}); // refused without a click: the next click takes it
+  }
+  $('canvas').addEventListener('click', () => { if (wantsMouse()) lockPointer(); });
+  let wanted = false;
+  setInterval(() => {
+    const wants = wantsMouse();
+    if (wants === wanted) return;
+    wanted = wants;
+    if (wants) lockPointer();
+    else if (document.pointerLockElement) document.exitPointerLock();
+  }, 50);
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement || !wantsMouse()) return;
+    window.Module.ccall('uzdoom_exec_console_command', null, ['string'], ['menu_main']);
   });
 
   // ---- Main-thread stall monitor ----------------------------------------

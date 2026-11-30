@@ -67,6 +67,12 @@
 #	endif
 #endif
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include <deque>
+#include <vector>
+#endif
+
 #include "i_system.h"
 #include "m_argv.h"
 #include "m_crc32.h"
@@ -218,6 +224,38 @@ int FindNode (const sockaddr_in *address)
 	return i;
 }
 
+#ifdef __EMSCRIPTEN__
+// -webnet <player> <players>: the page carries the packets (it has already agreed who plays and how), so there
+// is no socket and no setup handshake: that one blocks, and no packet can reach a blocked page.
+// Packets are named by player number here; the page knows who that is.
+static bool WebNet;
+static std::deque<std::pair<int, std::vector<uint8_t>>> WebInbox;
+extern int playerfornode[], nodeforplayer[];
+
+EM_JS(void, UZNetSend, (int player, const uint8_t* data, int len), { Module.netSend(player, HEAPU8.slice(data, data + len)); });
+
+extern "C" EMSCRIPTEN_KEEPALIVE void uzdoom_net_packet(int player, const uint8_t* data, int len)
+{
+	if (!WebNet || player < 0 || player >= doomcom.numnodes || player == doomcom.consoleplayer) return;
+	if (len < 1 || len > MAX_MSGLEN || WebInbox.size() >= 4096) return;
+	WebInbox.emplace_back(player, std::vector<uint8_t>(data, data + len));
+}
+
+static void WebPacketGet()
+{
+	if (WebInbox.empty())
+	{
+		doomcom.remotenode = -1;
+		return;
+	}
+	auto& packet = WebInbox.front();
+	doomcom.remotenode = nodeforplayer[packet.first];
+	doomcom.datalength = (short)packet.second.size();
+	memcpy(doomcom.data, packet.second.data(), packet.second.size());
+	WebInbox.pop_front();
+}
+#endif
+
 //
 // PacketSend
 //
@@ -232,6 +270,13 @@ void PacketSend (void)
 	{
 		I_FatalError("Netbuffer overflow!");
 	}
+#ifdef __EMSCRIPTEN__
+	if (WebNet)
+	{
+		UZNetSend(playerfornode[doomcom.remotenode], doomcom.data, doomcom.datalength);
+		return;
+	}
+#endif
 	assert(!(doomcom.data[0] & NCMD_COMPRESSED));
 
 	uLong size = TRANSMIT_SIZE - 1;
@@ -282,6 +327,14 @@ void PacketGet (void)
 	socklen_t fromlen;
 	sockaddr_in fromaddress;
 	int node;
+
+#ifdef __EMSCRIPTEN__
+	if (WebNet)
+	{
+		WebPacketGet();
+		return;
+	}
+#endif
 
 	fromlen = sizeof(fromaddress);
 	c = recvfrom (mysocket, (char*)TransmitBuffer, TRANSMIT_SIZE, 0,
@@ -1003,6 +1056,19 @@ int I_InitNetwork (void)
 		DOOMPORT = atoi (v);
 		Printf ("using alternate port %i\n", DOOMPORT);
 	}
+
+#ifdef __EMSCRIPTEN__
+	if ( (i = Args->CheckParm ("-webnet")) && i + 2 < Args->NumArgs() )
+	{
+		int player = atoi (Args->GetArg (i+1)), count = atoi (Args->GetArg (i+2));
+		if (count < 2 || count > MAXNETNODES || player < 0 || player >= count) I_FatalError ("Bad -webnet");
+		WebNet = netgame = multiplayer = true;
+		doomcom.id = DOOMCOM_ID;
+		doomcom.numplayers = doomcom.numnodes = count;
+		doomcom.consoleplayer = player;
+		return false;
+	}
+#endif
 
 	// parse network game options,
 	//		player 1: -host <numplayers>

@@ -317,6 +317,20 @@
     setStatus('Ready to launch with Freedoom.');
   });
 
+  // Multiplayer (uzdoom-net.js) launches with the host's files in the host's order, and its own arguments.
+  let netArgs = [];
+  window.UZDoomLauncher = {
+    chosen: () => ({ iwad: state.iwad, mods: state.mods }),
+    launch(files, args) {
+      if (state.launched) return;
+      state.iwad = files[0];
+      state.mods = files.slice(1);
+      netArgs = args;
+      $('launchBtn').disabled = false;
+      $('launchBtn').click();
+    },
+  };
+
   $('launchBtn').addEventListener('click', async () => {
     if (state.launched) return;
     state.launched = true;
@@ -530,7 +544,8 @@
     // Launcher query-string args land LAST so they override any defaults
     // the picker flow might imply. Safe by construction: every entry was
     // validated at parse time.
-    args.push(...launcherArgs.argv);
+    // A netgame's rules are the host's alone: this page's URL adds none.
+    args.push(...(netArgs.length ? netArgs : launcherArgs.argv));
     return args;
   }
 
@@ -803,6 +818,7 @@
 
       try {
         Module.callMain(userArgs);
+        if (Module.netStarted) Module.netStarted();
       } catch (e) {
         // ExitStatus is normal exit — handled via Module.onExit.
         if (e && e.name === 'ExitStatus') return;

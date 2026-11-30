@@ -3397,6 +3397,17 @@ static int D_InitGame(const FIWADInfo* iwad_info, std::vector<std::string>& allw
 		StartWindow = new FStartupScreen(0);
 	}
 
+	// A web netgame's rules come from its command line alone: what this browser has saved would desync it.
+	if (Args->CheckParm ("-webnet"))
+	{
+		decltype(cvarMap)::Iterator it(cvarMap);
+		decltype(cvarMap)::Pair *pair;
+		while (it.NextPair(pair))
+		{
+			if (pair->Value->GetFlags() & CVAR_SERVERINFO) pair->Value->ResetToDefault();
+		}
+	}
+
 	CheckCmdLine();
 
 	// [RH] Load sound environments

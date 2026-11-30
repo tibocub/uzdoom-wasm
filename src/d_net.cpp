@@ -1626,6 +1626,26 @@ bool D_ArbitrateNetStart (void)
 		}
 	}
 
+#ifdef __EMSCRIPTEN__
+	if (Args->CheckParm ("-webnet"))
+	{
+		// No handshake: everyone starts from the same command line, so every player has the default settings
+		// (they steer the simulation: autoaim, weapon switching), told apart by name and colour.
+		static const char* colors[] = { "40 cf 00", "b0 b0 b0", "bf 7b 4b", "ff 00 00", "00 00 ff", "ff ff 00", "ff 00 ff", "00 ff ff" };
+		NetMode = NET_PeerToPeer;
+		for (i = 0; i < doomcom.numnodes; ++i)
+		{
+			FString info;
+			info.Format("\\name\\Player %d\\color\\%s", i + 1, colors[i % 8]);
+			uint8_t* stream = (uint8_t*)info.GetChars();
+			players[i].userinfo.Reset(i);
+			D_ReadUserInfoStrings(i, &stream, false);
+			R_BuildPlayerTranslation(i);
+		}
+		return true;
+	}
+#endif
+
 	if (consoleplayer == Net_Arbitrator)
 	{
 		data.gotsetup[0] = 0x80;
@@ -1756,7 +1776,7 @@ bool D_CheckNetGame (void)
 
 	if (netgame)
 	{
-		GameConfig->ReadNetVars ();	// [RH] Read network ServerInfo cvars
+		if (!Args->CheckParm ("-webnet")) GameConfig->ReadNetVars ();	// [RH] Read network ServerInfo cvars
 		if (!D_ArbitrateNetStart ()) return false;
 	}
 

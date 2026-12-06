@@ -34,9 +34,9 @@ jobs:
 
       - name: Take /stage out of the image
         run: |
-          docker create --name b uzdoom-builder
-          docker cp b:/stage ./web-bundle
-          docker rm b
+          docker create --name bundle uzdoom-builder
+          docker cp bundle:/stage ./web-bundle
+          docker rm bundle
           tar -czf uzdoom-web.tar.gz -C web-bundle .
           ls -lh uzdoom-web.tar.gz
 

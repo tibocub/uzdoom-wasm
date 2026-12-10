@@ -82,7 +82,9 @@ RUN printf '%s\n' \
 # The emscripten/emsdk base image sets EMSDK=/emsdk, puts emcc on PATH,
 # and pre-populates EMSDK_NODE / EMSDK_PYTHON. Our build-wasm.sh picks
 # those up via its OS-detection path.
-RUN BUILD_TYPE=Release EMSDK=/emsdk ./build-wasm.sh
+# THREADS=0: the build without pthreads (for pages that can't be cross-origin isolated)
+ARG THREADS=1
+RUN UZDOOM_WASM_THREADS=${THREADS} BUILD_TYPE=Release EMSDK=/emsdk ./build-wasm.sh
 
 # --- Stage runtime artifacts -----------------------------------------------
 # Collect everything the runtime actually serves into /stage so the next

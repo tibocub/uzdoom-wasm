@@ -323,6 +323,9 @@ static FString GetDeviceName()
 }
 void D_DoAnonStats()
 {
+#ifdef __EMSCRIPTEN__
+	return; // a browser build sends nothing anywhere on its own
+#endif
 #ifndef _DEBUG
 	// Do not repeat if already sent.
 	if (anonstats_enabled411 != 1 || sentstats_hwr_done >= CHECKVERSION)

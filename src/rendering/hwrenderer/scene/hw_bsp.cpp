@@ -57,7 +57,11 @@ EXTERN_CVAR(Bool, r_radarclipper)
 EXTERN_CVAR(Bool, r_dithertransparency)
 
 thread_local bool isWorkerThread;
+#ifdef UZDOOM_WASM_NO_THREADS
+ctpl::thread_pool renderPool(0); // a pool of one would start its thread while the program starts, and fail
+#else
 ctpl::thread_pool renderPool(1);
+#endif
 bool inited = false;
 
 const int MAXDITHERACTORS = 20; // Maximum number of enemies that can set dither-transparency flags
@@ -1026,6 +1030,9 @@ void HWDrawInfo::RenderBSP(void *node, bool drawpsprites)
 	validcount++;	// used for processing sidedefs only once by the renderer.
 
 	multithread = gl_multithread;
+#ifdef UZDOOM_WASM_NO_THREADS
+	multithread = false;
+#endif
 	if (multithread)
 	{
 		jobQueue.ReleaseAll();

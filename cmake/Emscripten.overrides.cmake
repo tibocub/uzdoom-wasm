@@ -10,7 +10,6 @@ set(DYN_OPENAL        OFF CACHE BOOL "" FORCE)
 set(NO_GTK            ON  CACHE BOOL "" FORCE)
 set(DYN_GTK           OFF CACHE BOOL "" FORCE)
 set(FORCE_INTERNAL_BZIP2 ON CACHE BOOL "" FORCE)
-set(NO_SDL_JOYSTICK   ON  CACHE BOOL "" FORCE)
 
 # Stub out features that can't compile to WASM.
 set(UZDOOM_WASM_STUB_LIBVPX  ON CACHE BOOL "Skip libvpx (no movie playback)")
@@ -22,7 +21,18 @@ set(UZDOOM_WASM_STUB_DISCORD ON CACHE BOOL "Skip Discord RPC integration")
 # <thread> headers and <atomic> in the compiler. We set it centrally.
 # -fexceptions keeps unwinders + typeinfo alive so UZDoom's CFatalError
 # throws actually surface as a readable error instead of abort(undefined).
-set(_EMSC_COMMON "-pthread -sUSE_SDL=2 -sUSE_PTHREADS=1 -fexceptions")
+# UZDOOM_WASM_THREADS=0 (environment) builds without pthreads: no SharedArrayBuffer, so it also runs where the page
+# can't be cross-origin isolated (Android WebView).
+if("$ENV{UZDOOM_WASM_THREADS}" STREQUAL "0")
+  set(_EMSC_COMMON "-sUSE_SDL=2 -fexceptions")
+  set(_EMSC_THREAD_LINK "")
+  set(_EMSC_PTHREAD_FLAG "")
+  add_definitions(-DUZDOOM_WASM_NO_THREADS) # the few places that start a thread of their own do without
+else()
+  set(_EMSC_COMMON "-pthread -sUSE_SDL=2 -sUSE_PTHREADS=1 -fexceptions")
+  set(_EMSC_PTHREAD_FLAG "-pthread")
+  set(_EMSC_THREAD_LINK "-sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency" "-sDEFAULT_PTHREAD_STACK_SIZE=1MB")
+endif()
 
 # --- Build-type-aware optimization/debug flags ---------------------------
 # Release (default): -O3 + LTO, strip runtime checks and DWARF. Expect link
@@ -71,7 +81,7 @@ set(_EMSC_LINK
   "-sALLOW_MEMORY_GROWTH=1"
   "-sINITIAL_MEMORY=${UZDOOM_WASM_INITIAL_MEMORY_MB}MB"
   "-sMAXIMUM_MEMORY=2GB"
-  "-sPTHREAD_POOL_SIZE=navigator.hardwareConcurrency"
+  ${_EMSC_THREAD_LINK}
   "-sFORCE_FILESYSTEM=1"
   "-lidbfs.js"
   "-sEXPORTED_RUNTIME_METHODS=['callMain','FS','IDBFS','ccall','cwrap','stringToUTF8','UTF8ToString']"
@@ -84,7 +94,6 @@ set(_EMSC_LINK
   "-sEXIT_RUNTIME=1"
   "-sASYNCIFY=0"
   "-sSTACK_SIZE=2MB"
-  "-sDEFAULT_PTHREAD_STACK_SIZE=1MB"
   # Main runs on the browser main thread. D_DoomLoop hands off to
   # emscripten_set_main_loop_arg(..., simulate_infinite_loop=1) which
   # unwinds the WASM stack so main() "returns" cleanly — the per-frame
@@ -152,7 +161,6 @@ add_definitions(
   -D__EMSCRIPTEN__
   -DUZDOOM_WASM
   -DNO_GTK
-  -DNO_SDL_JOYSTICK=1   # joysticks would need gamepad API work; add later
 )
 
 
@@ -162,7 +170,7 @@ add_definitions(
 # Pre-populate CMake's threading plumbing so anything that calls
 # find_package(Threads) and links Threads::Threads succeeds.
 set(THREADS_PREFER_PTHREAD_FLAG TRUE CACHE BOOL "" FORCE)
-set(CMAKE_THREAD_LIBS_INIT "-pthread" CACHE STRING "" FORCE)
+set(CMAKE_THREAD_LIBS_INIT "${_EMSC_PTHREAD_FLAG}" CACHE STRING "" FORCE)
 set(CMAKE_HAVE_THREADS_LIBRARY TRUE CACHE BOOL "" FORCE)
 set(CMAKE_USE_WIN32_THREADS_INIT FALSE CACHE BOOL "" FORCE)
 set(CMAKE_USE_PTHREADS_INIT TRUE CACHE BOOL "" FORCE)
@@ -170,8 +178,8 @@ set(Threads_FOUND TRUE CACHE BOOL "" FORCE)
 if(NOT TARGET Threads::Threads)
     add_library(Threads::Threads INTERFACE IMPORTED)
     set_target_properties(Threads::Threads PROPERTIES
-        INTERFACE_COMPILE_OPTIONS "-pthread"
-        INTERFACE_LINK_OPTIONS    "-pthread")
+        INTERFACE_COMPILE_OPTIONS "${_EMSC_PTHREAD_FLAG}"
+        INTERFACE_LINK_OPTIONS    "${_EMSC_PTHREAD_FLAG}")
 endif()
 
 message(STATUS "[UZDoom WASM] Emscripten overrides active — GLES2 only, no Vulkan, pthreads on.")

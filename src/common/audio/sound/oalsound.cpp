@@ -1401,8 +1401,10 @@ void OpenALSoundRenderer::UnloadSound(SoundHandle sfx)
 
 SoundStream *OpenALSoundRenderer::CreateStream(SoundStreamCallback callback, int buffbytes, int flags, int samplerate, void *userdata)
 {
+#ifndef UZDOOM_WASM_NO_THREADS
 	if(StreamThread.get_id() == std::thread::id())
 		StreamThread = std::thread(std::mem_fn(&OpenALSoundRenderer::BackgroundProc), this);
+#endif
 	OpenALSoundStream *stream = new OpenALSoundStream(this);
 	if (!stream->Init(callback, buffbytes, flags, samplerate, userdata))
 	{
@@ -2018,6 +2020,16 @@ void OpenALSoundRenderer::UpdateListener(SoundListener *listener)
 void OpenALSoundRenderer::UpdateSounds()
 {
 	alProcessUpdatesSOFT();
+
+#ifdef UZDOOM_WASM_NO_THREADS
+	{
+		// no background thread: the streams (music) are fed from here, once per tick (about 28 ms, inside the 30 ms the
+		// thread would sleep for)
+		std::unique_lock<std::mutex> lock(StreamLock);
+		for(size_t i = 0;i < Streams.Size();i++)
+			Streams[i]->Process();
+	}
+#endif
 
 	if(ALC.EXT_disconnect)
 	{
